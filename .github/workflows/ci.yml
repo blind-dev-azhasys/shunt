@@ -71,12 +71,16 @@ jobs:
               time.sleep(2)
 
           cid = subprocess.check_output(["docker", "ps", "-q", "--filter", "name=shunt-forge-it"], text=True).strip()
-          subprocess.run([
-              "docker", "exec", "--user", "git", cid, "gitea", "admin", "user", "create",
-              "--config", "/data/gitea/conf/app.ini",
-              "--username", "admin", "--password", os.environ["ADMIN_PW"],
-              "--email", "admin@example.com", "--admin",
-          ], check=True)
+          print("::add-mask::" + os.environ["ADMIN_PW"])
+          try:
+              subprocess.run([
+                  "docker", "exec", "--user", "git", cid, "gitea", "admin", "user", "create",
+                  "--config", "/data/gitea/conf/app.ini",
+                  "--username", "shuntadmin", "--password", os.environ["ADMIN_PW"],
+                  "--email", "shuntadmin@example.com", "--admin",
+              ], check=True)
+          except subprocess.CalledProcessError as e:
+              raise SystemExit(f"admin user create failed (exit {e.returncode})") from None
 
           def req(method, path, payload=None, basic=None, token=None):
               data = json.dumps(payload).encode() if payload is not None else None
@@ -94,7 +98,7 @@ jobs:
 
           pw = os.environ["ADMIN_PW"]
           status, tok = req("POST", "/api/v1/users/admin/tokens",
-                            {"name": "shunt-it", "scopes": ["all"]}, basic="admin:" + pw)
+                            {"name": "shunt-it", "scopes": ["all"]}, basic="shuntadmin:" + pw)
           if status != 201 or not tok.get("sha1"):
               raise SystemExit(f"token mint failed: status={status}")
           token = tok["sha1"]
@@ -108,7 +112,7 @@ jobs:
 
           for _ in range(20):
               try:
-                  s, b = req("GET", "/api/v1/repos/admin/shunt-live-int/branches/main", token=token)
+                  s, b = req("GET", "/api/v1/repos/shuntadmin/shunt-live-int/branches/main", token=token)
                   if s == 200 and b and b.get("commit", {}).get("id"):
                       break
               except Exception:
@@ -120,10 +124,10 @@ jobs:
           env_lines = {
               "SHUNT_FORGE_INSTANCE": base,
               "SHUNT_FORGE_TOKEN": token,
-              "SHUNT_FORGE_OWNER": "admin",
+              "SHUNT_FORGE_OWNER": "shuntadmin",
               "SHUNT_FORGE_REPO": "shunt-live-int",
               "SHUNT_FORGE_BASE": "main",
-              "SHUNT_FORGE_BOT_USER": "admin",
+              "SHUNT_FORGE_BOT_USER": "shuntadmin",
           }
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
               for k, v in env_lines.items():
