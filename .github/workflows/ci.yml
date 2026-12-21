@@ -82,27 +82,28 @@ jobs:
           except subprocess.CalledProcessError as e:
               raise SystemExit(f"admin user create failed (exit {e.returncode})") from None
 
-          def req(method, path, payload=None, basic=None, token=None):
+          try:
+              out = subprocess.check_output([
+                  "docker", "exec", "--user", "git", cid, "gitea", "admin", "user", "generate-access-token",
+                  "--config", "/data/gitea/conf/app.ini",
+                  "--username", "shuntadmin", "--token-name", "shunt-it", "--scopes", "all", "--raw",
+              ], text=True)
+          except subprocess.CalledProcessError as e:
+              raise SystemExit(f"token generate failed (exit {e.returncode})") from None
+          token = [line.strip() for line in out.splitlines() if line.strip()][-1]
+          print("::add-mask::" + token)
+
+          def req(method, path, payload=None, token=None):
               data = json.dumps(payload).encode() if payload is not None else None
               headers = {}
               if data is not None:
                   headers["Content-Type"] = "application/json"
-              if basic is not None:
-                  headers["Authorization"] = "Basic " + base64.b64encode(basic.encode()).decode()
               if token is not None:
                   headers["Authorization"] = "token " + token
               r = urllib.request.Request(base + path, data=data, headers=headers, method=method)
               resp = urllib.request.urlopen(r, timeout=20)
               body = resp.read().decode()
               return resp.status, json.loads(body) if body.strip() else None
-
-          pw = os.environ["ADMIN_PW"]
-          status, tok = req("POST", "/api/v1/users/shuntadmin/tokens",
-                            {"name": "shunt-it", "scopes": ["all"]}, basic="shuntadmin:" + pw)
-          if status != 201 or not tok.get("sha1"):
-              raise SystemExit(f"token mint failed: status={status}")
-          token = tok["sha1"]
-          print("::add-mask::" + token)
 
           status, _ = req("POST", "/api/v1/user/repos", {
               "name": "shunt-live-int", "private": True, "auto_init": True, "default_branch": "main",
