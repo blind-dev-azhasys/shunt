@@ -97,7 +97,7 @@ jobs:
               return resp.status, json.loads(body) if body.strip() else None
 
           pw = os.environ["ADMIN_PW"]
-          status, tok = req("POST", "/api/v1/users/admin/tokens",
+          status, tok = req("POST", "/api/v1/users/shuntadmin/tokens",
                             {"name": "shunt-it", "scopes": ["all"]}, basic="shuntadmin:" + pw)
           if status != 201 or not tok.get("sha1"):
               raise SystemExit(f"token mint failed: status={status}")
